@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+PyPDF2
+python-multipart
+groq
+python-dotenv
+pypdfium2
+pytesseract
+pillow
+reportlab
+matplotlib

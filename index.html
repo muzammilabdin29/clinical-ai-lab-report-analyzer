@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Clinical AI - Lab Report Analyzer</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+<style>
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+    @keyframes shimmer { 0% { background-position: -1000px 0; } 100% { background-position: 1000px 0; } }
+    @keyframes slideIn { from { transform: translateX(-100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    @keyframes bounceIn { 0% { transform: scale(0.3); opacity: 0; } 50% { transform: scale(1.05); } 70% { transform: scale(0.9); } 100% { transform: scale(1); opacity: 1; } }
+    @keyframes float { 0% { transform: translate(0, 0); } 100% { transform: translate(50px, 50px); } }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    body { 
+        margin: 0; 
+        background: linear-gradient(135deg, #96a3e0 0%, #b7dae1 100%);
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+        min-height: 100vh;
+        position: relative;
+        overflow-x: hidden;
+        color: #222;
+    }
+
+    body::before {
+        content: '';
+        position: fixed;
+        width: 200%;
+        height: 200%;
+        top: -50%;
+        left: -50%;
+        z-index: 0;
+        background: radial-gradient(circle, rgba(255,255,255,0.06) 1px, transparent 1px);
+        background-size: 50px 50px;
+        animation: float 20s linear infinite;
+    }
+
+    header { 
+        background: rgba(255,255,255,0.08);
+        backdrop-filter: blur(20px);
+        padding: 26px 20px;
+        color: white;
+        font-size: 32px;
+        font-weight: 700;
+        text-align: center;
+        box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+        border-bottom: 1px solid rgba(255,255,255,0.12);
+        position: relative;
+        z-index: 10;
+        letter-spacing: -0.5px;
+    }
+
+    header::after {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 100px;
+        height: 4px;
+        background: linear-gradient(90deg, #ff6b6b, #4ecdc4);
+        border-radius: 2px;
+    }
+
+    .container { 
+        width: 90%;
+        max-width: 930px;
+        margin: 26px auto;
+        background: rgba(255,255,255,0.95);
+        backdrop-filter: blur(10px);
+        padding: 28px;
+        border-radius: 20px;
+        box-shadow: 0 20px 60px rgba(0,0,0,0.18);
+        position: relative;
+        z-index: 1;
+        animation: fadeIn 0.6s ease-out;
+        border: 1px solid rgba(255,255,255,0.3);
+    }
+
+    .section-title { 
+        font-size: 24px;
+        font-weight: 700;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        margin-bottom: 18px;
+        text-align: center;
+        position: relative;
+        padding-bottom: 12px;
+    }
+
+    .section-title::after {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 60px;
+        height: 3px;
+        background: linear-gradient(90deg, #667eea, #764ba2);
+        border-radius: 2px;
+    }
+
+    .upload-area {
+        border: 3px dashed rgba(102, 126, 234, 0.4);
+        border-radius: 12px;
+        padding: 30px;
+        text-align: center;
+        background: linear-gradient(135deg, rgba(102, 126, 234, 0.03) 0%, rgba(118, 75, 162, 0.03) 100%);
+        transition: all 0.3s ease;
+        cursor: pointer;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .upload-area:hover {
+        border-color: rgba(102, 126, 234, 0.8);
+        background: linear-gradient(135deg, rgba(102, 126, 234, 0.06) 0%, rgba(118, 75, 162, 0.06) 100%);
+        transform: translateY(-2px);
+    }
+
+    .upload-area::before {
+        content: '📄';
+        font-size: 56px;
+        display: block;
+        margin-bottom: 10px;
+        animation: pulse 2s ease-in-out infinite;
+    }
+
+    input[type="file"] { display: none; }
+
+    .file-label {
+        font-size: 16px;
+        color: #667eea;
+        font-weight: 600;
+        margin-top: 8px;
+    }
+
+    textarea { 
+        width: 100%;
+        padding: 12px;
+        margin-top: 8px;
+        border-radius: 10px;
+        border: 2px solid rgba(102, 126, 234, 0.25);
+        background: rgba(255,255,255,0.95);
+        font-family: inherit;
+        font-size: 14px;
+        transition: all 0.25s ease;
+        resize: vertical;
+        min-height: 46px;
+    }
+
+    textarea:focus {
+        outline: none;
+        border-color: #667eea;
+        box-shadow: 0 0 0 3px rgba(102,126,234,0.08);
+        background: white;
+    }
+
+    button { 
+        width: 100%;
+        padding: 14px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border-radius: 10px;
+        font-size: 15px;
+        font-weight: 600;
+        border: none;
+        cursor: pointer;
+        margin-top: 12px;
+        transition: all 0.25s ease;
+        box-shadow: 0 4px 12px rgba(102, 126, 234, 0.35);
+        position: relative;
+    }
+
+    button::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: -100%;
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+        transition: left 0.5s ease;
+    }
+
+    button:hover {
+        transform: translateY(-2px);
+    }
+
+    button:hover::before { left: 100%; }
+    button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+        transform: none;
+    }
+
+    .dashboard-container {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 20px;
+        width: 90%;
+        max-width: 1000px;
+        margin: 20px auto;
+        position: relative;
+        z-index: 1;
+    }
+
+    .dash-card {
+        background: rgba(255,255,255,0.95);
+        backdrop-filter: blur(6px);
+        padding: 22px;
+        border-radius: 14px;
+        box-shadow: 0 10px 28px rgba(0,0,0,0.12);
+        text-align: center;
+        transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        border: 1px solid rgba(255,255,255,0.4);
+        position: relative;
+    }
+
+    .dash-icon {
+        width: 60px;
+        height: 60px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 28px;
+        color: white;
+        margin: 0 auto 12px auto;
+    }
+
+    .dash-card h3 {
+        margin: 8px 0 6px;
+        color: #444;
+        font-size: 14px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    .dash-card p {
+        font-size: 28px;
+        font-weight: 700;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        margin: 0;
+    }
+
+    .output-box { 
+        margin-top: 18px;
+        padding: 18px;
+        border-radius: 12px;
+        background: linear-gradient(135deg, rgba(102, 126, 234, 0.03) 0%, rgba(118, 75, 162, 0.03) 100%);
+        border-left: 4px solid #667eea;
+        text-align: left;
+        white-space: pre-wrap;
+        line-height: 1.6;
+        box-shadow: 0 6px 18px rgba(0,0,0,0.06);
+        animation: fadeIn 0.5s ease-out;
+    }
+
+    .summary-text { white-space: pre-wrap; font-size: 14px; color: #222; }
+
+    .danger-section {
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px dashed rgba(0,0,0,0.05);
+    }
+
+    .danger-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 12px;
+        cursor: pointer;
+    }
+
+    .danger-label {
+        width: 180px;
+        min-width: 140px;
+        font-weight: 700;
+        color: #333;
+        font-size: 13px;
+    }
+
+    .danger-bar-wrap {
+        flex: 1;
+        background: #eee;
+        border-radius: 8px;
+        height: 18px;
+        overflow: hidden;
+        position: relative;
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.6);
+    }
+
+    .danger-bar {
+        height: 100%;
+        width: 0%;
+        transition: width 700ms ease;
+    }
+
+    .danger-percent {
+        width: 64px;
+        text-align: right;
+        font-weight: 700;
+        color: #222;
+        font-size: 13px;
+    }
+
+    .legend-container {
+        display: flex;
+        justify-content: center;
+        gap: 16px;
+        margin-bottom: 10px;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        background: rgba(255,255,255,0.85);
+        border-radius: 14px;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+    }
+
+    .legend-box {
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+    }
+
+    .chat-bubble-user {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 10px 14px;
+        border-radius: 14px 14px 4px 14px;
+        max-width: 75%;
+        margin: 8px 0 8px auto;
+        text-align: right;
+        display: inline-block;
+        white-space: pre-wrap;
+        box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
+        animation: slideIn 0.3s ease-out;
+    }
+
+    .chat-bubble-ai {
+        background: linear-gradient(135deg, rgba(102, 126, 234, 0.06) 0%, rgba(118, 75, 162, 0.06) 100%);
+        color: #333;
+        padding: 10px 14px;
+        border-radius: 14px 14px 14px 4px;
+        max-width: 75%;
+        margin: 8px auto 8px 0;
+        display: inline-block;
+        white-space: pre-wrap;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+        border: 1px solid rgba(102,126,234,0.08);
+        animation: slideIn 0.3s ease-out;
+    }
+
+    .chat-row { 
+        display: flex;
+        align-items: flex-start;
+        margin-top: 10px;
+        animation: fadeIn 0.4s ease-out;
+    }
+
+    .chat-avatar { 
+        font-size: 24px;
+        margin: 0 8px;
+        filter: drop-shadow(0 2px 4px rgba(0,0,0,0.08));
+    }
+
+    .chat-row.user { justify-content: flex-end; }
+    .chat-row.user .chat-avatar { order: 2; }
+    .chat-row.user .chat-bubble-user { order: 1; }
+
+    #chart { width: 100% !important; height: 320px !important; }
+
+    #generalChatBox {
+        height: 260px;
+        overflow-y: auto;
+        border-radius: 10px;
+        padding: 12px;
+        background: linear-gradient(135deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.4) 100%);
+        border: 1px solid rgba(102,126,234,0.15);
+        backdrop-filter: blur(6px);
+    }
+
+    #typingIndicator {
+        display: none;
+        color: #667eea;
+        font-size: 14px;
+        margin-top: 8px;
+        font-style: italic;
+        animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    .error-message {
+        background: #fee;
+        color: #c33;
+        padding: 10px;
+        border-radius: 8px;
+        margin-top: 10px;
+        border-left: 4px solid #c33;
+    }
+
+    .success-message {
+        background: #efe;
+        color: #3c3;
+        padding: 10px;
+        border-radius: 8px;
+        margin-top: 10px;
+        border-left: 4px solid #3c3;
+    }
+
+    @media (max-width: 768px) {
+        .dashboard-container { grid-template-columns: 1fr 1fr; }
+        header { font-size: 24px; padding: 18px; }
+        .container { padding: 18px; }
+    }
+</style>
+</head>
+<body>
+
+<header>🩺 Clinical AI — Smart Lab Report Analyzer</header>
+
+<!-- Upload Section -->
+<div class="container">
+    <h3 class="section-title">📄 Upload Lab Report (PDF)</h3>
+    <div class="upload-area" onclick="document.getElementById('pdfFile').click()">
+        <div class="file-label">Click or drag to upload your lab report</div>
+        <div id="fileName" style="margin-top: 10px; color: #764ba2; font-weight: 600;"></div>
+    </div>
+    <input type="file" id="pdfFile" accept="application/pdf" onchange="showFileName()">
+    <button id="analyzeBtn" onclick="analyzePDF()">🔬 Analyze Report</button>
+    <div id="pdfResult" class="output-box" style="display:none;">
+        <!-- Summary + Danger meters will render here -->
+    </div>
+    <div id="errorMessage" class="error-message" style="display:none;"></div>
+</div>
+
+<!-- Dashboard Cards -->
+<div class="dashboard-container">
+    <div class="dash-card">
+        <div class="dash-icon">📄</div>
+        <h3>Total Tests</h3>
+        <p id="card_total_tests">--</p>
+    </div>
+
+    <div class="dash-card">
+        <div class="dash-icon" style="background: linear-gradient(135deg, #ff6363, #ff4444);">⚠️</div>
+        <h3>Abnormal Tests</h3>
+        <p id="card_abnormal_tests">--</p>
+    </div>
+
+    <div class="dash-card">
+        <div class="dash-icon" style="background: linear-gradient(135deg, #ffd166, #ffb92e);">📉</div>
+        <h3>Low Values</h3>
+        <p id="card_low_values">--</p>
+    </div>
+
+    <div class="dash-card">
+        <div class="dash-icon" style="background: linear-gradient(135deg, #06d6a0, #05b883);">📈</div>
+        <h3>High Values</h3>
+        <p id="card_high_values">--</p>
+    </div>
+</div>
+
+<!-- Graph Section -->
+<div class="container" id="graphContainer" style="display:none;">
+    <h3 class="section-title">📊 Lab Results Graph</h3>
+
+    <div style="text-align:center; margin-bottom:14px;">
+        <button id="toggleGraphMode" onclick="toggleGraph()">⚠️ Show Only Abnormal</button>
+    </div>
+
+    <div class="legend-container">
+        <div class="legend-item">
+            <div class="legend-box" style="background:red;"></div>
+            <span>Low</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-box" style="background:gold;"></div>
+            <span>High</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-box" style="background:green;"></div>
+            <span>Normal</span>
+        </div>
+    </div>
+
+    <canvas id="chart"></canvas>
+</div>
+
+<!-- Chat Section -->
+<div class="container">
+    <h3 class="section-title">🤖 AI Chat Assistant</h3>
+
+    <div id="generalChatBox">
+        <div id="typingIndicator"><i>AI is typing...</i></div>
+    </div>
+
+    <div style="display:flex; gap:10px; margin-top:12px; align-items: flex-end;">
+        <textarea id="generalChatInput" placeholder="Ask me anything about your lab results..." style="flex:1; border-radius:12px; padding:12px;"></textarea>
+        <button id="sendBtn" onclick="sendGeneralChat()" style="width:140px; margin-top:0;">✉️ Send</button>
+    </div>
+</div>
+
+<!-- Download Section -->
+<div class="container" id="downloadContainer" style="display:none;">
+    <button id="downloadBtn" onclick="downloadReport()">⬇️ Download Report as PDF</button>
+</div>
+
+<script>
+/* ---------------------------
+   Config & State
+   --------------------------- */
+const CONFIG = {
+    backendURL: window.location.origin && window.location.origin !== "null" && !window.location.origin.startsWith("file") 
+        ? window.location.origin 
+        : "http://127.0.0.1:8080",
+    endpoints: {
+        generateReport: "/generate_report/",
+        chatGeneral: "/chat_general/",
+        downloadReport: "/download_report/"
+    }
+};
+
+let state = {
+    lastSummary: "",
+    lastChartData: [],
+    chartInstance: null,
+    showAbnormalOnly: false
+};
+
+/* ---------------------------
+   Helpers & UI utils
+   --------------------------- */
+function showError(message) {
+    const errorDiv = document.getElementById("errorMessage");
+    errorDiv.textContent = message;
+    errorDiv.style.display = "block";
+    setTimeout(() => { errorDiv.style.display = "none"; }, 5000);
+}
+
+function setButtonLoading(buttonId, isLoading) {
+    const btn = document.getElementById(buttonId);
+    if (!btn) return;
+    if (isLoading) {
+        btn.dataset.orig = btn.innerHTML;
+        btn.innerHTML = "⏳ Processing...";
+        btn.disabled = true;
+    } else {
+        btn.innerHTML = btn.dataset.orig || btn.innerHTML;
+        btn.disabled = false;
+    }
+}
+
+function showFileName() {
+    const file = document.getElementById("pdfFile").files[0];
+    const fileNameDiv = document.getElementById("fileName");
+    if (file) {
+        fileNameDiv.textContent = `📎 ${file.name}`;
+        fileNameDiv.style.display = "block";
+    }
+}
+
+/* ---------------------------
+   Analyze PDF -> backend
+   --------------------------- */
+async function analyzePDF() {
+    const file = document.getElementById("pdfFile").files[0];
+    if (!file) { showError("Please select a PDF file first."); return; }
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const pdfResultDiv = document.getElementById("pdfResult");
+    pdfResultDiv.style.display = "block";
+    pdfResultDiv.innerHTML = "⏳ Analyzing your report... Please wait.";
+    setButtonLoading("analyzeBtn", true);
+
+    try {
+        const resp = await fetch(CONFIG.backendURL + CONFIG.endpoints.generateReport, {
+            method: "POST",
+            body: formData
+        });
+
+        if (!resp.ok) throw new Error(`Server error: ${resp.status}`);
+
+        const data = await resp.json();
+        if (data.status !== "success") {
+            throw new Error("Backend returned non-success");
+        }
+
+        // Save state
+        state.lastSummary = data.summary || "";
+        state.lastChartData = Array.isArray(data.chart_data) ? data.chart_data : [];
+
+        // Update dashboard + render
+        updateDashboardCards();
+        renderSummaryAndDanger();
+        renderGraph();
+        document.getElementById("downloadContainer").style.display = "block";
+
+    } catch (err) {
+        console.error(err);
+        showError("Failed to analyze report. Check backend server and network.");
+        document.getElementById("pdfResult").style.display = "none";
+    } finally {
+        setButtonLoading("analyzeBtn", false);
+    }
+}
+
+/* ---------------------------
+   Render Summary + Danger Meters (Option A)
+   --------------------------- */
+function sanitizeAndFormatSummary(raw) {
+    if (!raw) return "";
+    // Basic formatting: replace **bold** with <strong>, bullets with <br>●
+    let out = raw
+        .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
+        .replace(/\n/g, "<br>")
+        .replace(/•/g, "●");
+    return out;
+}
+
+function renderSummaryAndDanger() {
+    const pdfResult = document.getElementById("pdfResult");
+    pdfResult.innerHTML = ""; // clear
+
+    // Summary block
+    const summaryWrap = document.createElement("div");
+    summaryWrap.className = "summary-text";
+    summaryWrap.innerHTML = sanitizeAndFormatSummary(state.lastSummary || "No summary found.");
+    pdfResult.appendChild(summaryWrap);
+
+    
+}
+
+/* color gradient helper for danger 0-100 */
+function dangerColor(d) {
+    d = Number(d);
+    // low (0-33) green, mid (34-66) yellow, high (67-100) red
+    if (d <= 33) return { start: "#43a047", end: "#66bb6a" };       // green
+    if (d <= 66) return { start: "#ffb300", end: "#ffca28" };       // yellow
+    return { start: "#e53935", end: "#ff7043" };                   // red
+}
+
+/* ---------------------------
+   Chart rendering (Chart.js)
+   --------------------------- */
+function renderGraph() {
+    const visible = state.showAbnormalOnly ? state.lastChartData.filter(x => x.status !== "normal") : state.lastChartData;
+    if (!visible || visible.length === 0) {
+        document.getElementById("graphContainer").style.display = "none";
+        return;
+    }
+    document.getElementById("graphContainer").style.display = "block";
+
+    const labels = visible.map(x => x.test);
+    const values = visible.map(x => Number(x.value));
+    const colors = visible.map(x => x.status === "low" ? "red" : x.status === "high" ? "gold" : "green");
+
+    // dynamic height
+    const dynamicHeight = Math.max(280, visible.length * 36);
+    document.getElementById("chart").style.height = dynamicHeight + "px";
+
+    if (state.chartInstance) state.chartInstance.destroy();
+
+    const ctx = document.getElementById("chart");
+    state.chartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+            labels: labels,
+            datasets: [{
+                label: state.showAbnormalOnly ? "Abnormal Test Values" : "All Test Values",
+                data: values,
+                backgroundColor: colors
+            }]
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        afterBody: function(context) {
+                            const idx = context[0].dataIndex;
+                            const item = visible[idx];
+                            return `Range: ${item.normal_low} - ${item.normal_high}  |  Danger: ${item.danger}%`;
+                        }
+                    }
+                }
+            },
+            onClick: (evt, elements) => {
+                if (!elements.length) return;
+                const idx = elements[0].index;
+                const selected = visible[idx];
+                explainTest(selected);
+            }
+        }
+    });
+}
+
+/* toggle */
+function toggleGraph() {
+    state.showAbnormalOnly = !state.showAbnormalOnly;
+    document.getElementById("toggleGraphMode").innerHTML = state.showAbnormalOnly ? "📊 Show All Tests" : "⚠️ Show Only Abnormal";
+    renderGraph();
+}
+
+/* ---------------------------
+   Dashboard numbers
+   --------------------------- */
+function updateDashboardCards() {
+    const total = state.lastChartData.length;
+    const low = state.lastChartData.filter(x => x.status === "low").length;
+    const high = state.lastChartData.filter(x => x.status === "high").length;
+    const abnormal = low + high;
+
+    document.getElementById("card_total_tests").innerText = total || "--";
+    document.getElementById("card_abnormal_tests").innerText = abnormal || "--";
+    document.getElementById("card_low_values").innerText = low || "--";
+    document.getElementById("card_high_values").innerText = high || "--";
+}
+
+/* ---------------------------
+   Chat: explain test & general chat
+   --------------------------- */
+async function explainTest(test) {
+    if (!test) return;
+    addGeneralMessage("You", `Explain the test: ${test.test} (value: ${test.value})`);
+    document.getElementById("typingIndicator").style.display = "block";
+
+    try {
+        const resp = await fetch(CONFIG.backendURL + CONFIG.endpoints.chatGeneral, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                message: `Explain what the test '${test.test}' means. Current value is ${test.value}, normal range is ${test.normal_low} to ${test.normal_high}, and status is ${test.status}.`,
+                summary: state.lastSummary,
+                chart_data: state.lastChartData
+            })
+        });
+        if (!resp.ok) throw new Error("Server error");
+        const data = await resp.json();
+        document.getElementById("typingIndicator").style.display = "none";
+        addGeneralMessage("AI", data.reply);
+    } catch (err) {
+        console.error(err);
+        document.getElementById("typingIndicator").style.display = "none";
+        addGeneralMessage("AI", "Sorry, I couldn't retrieve that explanation. Check backend.");
+    }
+}
+
+async function sendGeneralChat() {
+    const message = document.getElementById("generalChatInput").value.trim();
+    if (!message) return;
+    if (!state.lastChartData || state.lastChartData.length === 0) {
+        showError("Please upload and analyze a lab report first.");
+        return;
+    }
+
+    addGeneralMessage("You", message);
+    document.getElementById("generalChatInput").value = "";
+    document.getElementById("typingIndicator").style.display = "block";
+    setButtonLoading("sendBtn", true);
+
+    try {
+        const resp = await fetch(CONFIG.backendURL + CONFIG.endpoints.chatGeneral, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                message: message,
+                summary: state.lastSummary,
+                chart_data: state.lastChartData
+            })
+        });
+        if (!resp.ok) throw new Error("Server error");
+        const data = await resp.json();
+        document.getElementById("typingIndicator").style.display = "none";
+        addGeneralMessage("AI", data.reply);
+    } catch (err) {
+        console.error(err);
+        document.getElementById("typingIndicator").style.display = "none";
+        addGeneralMessage("AI", "Sorry, I couldn't process your message. Check backend.");
+    } finally {
+        setButtonLoading("sendBtn", false);
+    }
+}
+
+function addGeneralMessage(sender, text) {
+    const box = document.getElementById("generalChatBox");
+    const row = document.createElement("div");
+    row.className = "chat-row " + (sender === "You" ? "user" : "ai");
+
+    const avatar = document.createElement("div");
+    avatar.className = "chat-avatar";
+    avatar.innerText = sender === "You" ? "🙂" : "🤖";
+
+    const bubble = document.createElement("div");
+    bubble.className = sender === "You" ? "chat-bubble-user" : "chat-bubble-ai";
+    bubble.innerText = text;
+
+    row.appendChild(avatar);
+    row.appendChild(bubble);
+    box.appendChild(row);
+    box.scrollTop = box.scrollHeight;
+}
+
+/* ---------------------------
+   Download PDF -> call backend /download_report/
+   --------------------------- */
+async function downloadReport() {
+    if (!state.lastSummary || !state.lastChartData) {
+        showError("No report available to download. Analyze a PDF first.");
+        return;
+    }
+
+    const payload = {
+        summary: state.lastSummary,
+        chart_data: state.lastChartData
+    };
+
+    setButtonLoading("downloadBtn", true);
+
+    try {
+        const resp = await fetch(CONFIG.backendURL + CONFIG.endpoints.downloadReport, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        });
+
+        if (!resp.ok) throw new Error("Server error when generating PDF");
+
+        const blob = await resp.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        const filename = `lab_report_${new Date().toISOString().replace(/[:.]/g, '-')}.pdf`;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+
+    } catch (err) {
+        console.error(err);
+        showError("Failed to download PDF. Check backend.");
+    } finally {
+        setButtonLoading("downloadBtn", false);
+    }
+}
+
+/* Shortcut: hook the actual Download button (it wasn't set id earlier) */
+document.addEventListener("click", function(e){
+    if (e.target && e.target.matches("#downloadContainer button")) {
+        downloadReport();
+    }
+});
+
+/* ---------------------------
+   Init small behaviors
+   --------------------------- */
+(function init() {
+    // one-time messages or default states
+})();
+</script>
+</body>
+</html>
